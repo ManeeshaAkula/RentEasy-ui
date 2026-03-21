@@ -7,33 +7,38 @@ import { logout } from "../services/api";
 const MENUS = {
   LENDER: [
     { label: "Dashboard", path: "/dashboard" },
-    { label: "My Profile", path: "/my-profile" },
+    { label: "My Profile", path: "/lender/profile" },
     { label: "Add Product", path: "/product" },
-    { label: "Your Products", path: "/products" }
+    { label: "Your Products", path: "/products" },
+    { label: "Rental Requests", path: "/rental-requests" },
   ],
   BUYER: [
-    { label: "Dashboard", path: "/dashboard" },
-    { label: "Browse", path: "/products" },
-    { label: "My Cart", path: "/cart" },
-    { label: "My Profile", path: "/my-profile" }
-  ]
+    { label: "Dashboard", path: "/renter/dashboard" },
+    { label: "Browse", path: "/renter/products" },
+    { label: "My Cart", path: "/renter/cart" },
+    { label: "My Profile", path: "/my-profile" },
+  ],
 };
 
 export default function DashboardLayout() {
-  const { clearAuth } = useRole();
+  const { role, userName, clearAuth } = useRole();
   const [currentView, setCurrentView] = useState("Dashboard");
   const [searchTerm, setSearchTerm] = useState("");
   const [searchError, setSearchError] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
 
-  const userName = localStorage.getItem("userName");
-  const role = localStorage.getItem("role");
-
-  const safeRole = role && MENUS[role] ? role : "BUYER";
+  const safeRole =
+    role && MENUS[String(role).toUpperCase()] ? String(role).toUpperCase() : "BUYER";
   const menu = MENUS[safeRole];
 
-  const welcomeTitle = userName ? `Welcome ${userName}` : "Welcome";
+  const displayName = useMemo(() => {
+    if (!userName) return "";
+    if (typeof userName === "string") return userName;
+    return `${userName.first_name || ""} ${userName.last_name || ""}`.trim();
+  }, [userName]);
+
+  const welcomeTitle = displayName ? `Welcome ${displayName}` : "Welcome";
 
   const pathToLabel = useMemo(
     () => Object.fromEntries(menu.map((m) => [m.path, m.label])),
@@ -56,8 +61,12 @@ export default function DashboardLayout() {
     const valid = /^[A-Za-z0-9\s-]{3,}$/.test(q);
     if (!valid) return setSearchError("Enter at least 3 letters or digits");
     setSearchError("");
-    navigate(`/products?q=${encodeURIComponent(q)}`);
-  }, [searchTerm, navigate]);
+
+    if (safeRole === "BUYER") navigate(`/renter/products?q=${encodeURIComponent(q)}`);
+    else navigate(`/products?q=${encodeURIComponent(q)}`);
+  }, [searchTerm, navigate, safeRole]);
+
+  const avatarLetter = (displayName?.[0] || "U").toUpperCase();
 
   return (
     <div className="dh-shell">
@@ -69,7 +78,7 @@ export default function DashboardLayout() {
             <Link
               key={label}
               to={path}
-              className={currentView === label ? "active" : ""}
+              className={location.pathname === path ? "active" : ""}
               onClick={() => setCurrentView(label)}
             >
               {label}
@@ -106,10 +115,8 @@ export default function DashboardLayout() {
             {searchError ? <span className="dh-search-error">{searchError}</span> : null}
 
             <div className="dh-user">
-              <div className="dh-avatar">
-                {((userName && userName[0]) || "U").toUpperCase()}
-              </div>
-              <span className="dh-username">{userName}</span>
+              <div className="dh-avatar">{avatarLetter}</div>
+              <span className="dh-username">{displayName}</span>
             </div>
           </div>
         </header>

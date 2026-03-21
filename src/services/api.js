@@ -259,6 +259,19 @@ export const createProduct = async (productData) => {
     }
 };
 
+export const getProductById = async (id) => {
+    try {
+        console.log("........code in api", id)
+        const response = await api.get(`/product/${id}`, id);
+        console.log("........ response in api product", response)
+        return response.data;
+    } catch (error) {
+        console.log("...... error in product getbyid", error)
+        console.error('Error while fetching product details:', error);
+        throw error;
+    }
+};
+
 export const updateUserById = async (userId, payload) => {
     try {
         console.log("........ update user payload", payload);
@@ -328,6 +341,20 @@ export const getProductsBySellerId = async (seller_id) => {
         throw error;
     }
 };
+
+export const productsCheckout = async (payload) => {
+    try {
+        console.log("........payload in api", payload)
+        const response = await api.post(`/checkout`, payload);
+        console.log("........ response in api product", response)
+        return response.data;
+    } catch (error) {
+        console.log("...... error in product checkout payload", error)
+        console.error('Error while saving checkout details:', error);
+        throw error;
+    }
+};
+
 
 
 

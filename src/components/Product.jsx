@@ -5,7 +5,18 @@ import "../styles/Product.css";
 import { FiEdit2 } from "react-icons/fi";
 import { createProduct, getCategoryByCode } from "../services/api";
 
-function Field({ name, label, type = "text", className, value, onChange, error, isEditing }) {
+function Field({
+  name,
+  label,
+  type = "text",
+  className,
+  value,
+  onChange,
+  error,
+  isEditing,
+  min,
+  step,
+}) {
   return (
     <div className={`field ${className || ""}`}>
       <label>{label}</label>
@@ -21,6 +32,8 @@ function Field({ name, label, type = "text", className, value, onChange, error, 
             type={type}
             value={value ?? ""}
             onChange={(e) => onChange(name, e.target.value)}
+            min={type === "number" ? min : undefined}
+            step={type === "number" ? step : undefined}
           />
         )
       ) : (
@@ -65,13 +78,10 @@ export default function Product({ userId: userIdProp = "" }) {
   const location = useLocation();
   const { id } = useParams();
   const isEditRoute = useMemo(() => Boolean(id), [id]);
-// console.log(".............userIdProp", userIdProp)
   const navProduct = location.state?.product || null;
   const navMode = location.state?.mode || null;
-  const effectiveuserId = useMemo(
-    () => userIdProp || "1234" || "",
-    [userIdProp]
-  );
+
+  const effectiveuserId = localStorage.getItem("userId");
   const user_name = localStorage.getItem("userName");
 
   const [form, setForm] = useState({
@@ -92,9 +102,8 @@ export default function Product({ userId: userIdProp = "" }) {
   const [original, setOriginal] = useState(null);
   const [isEditing, setIsEditing] = useState(!isEditRoute || navMode === "edit");
 
-  // image state
-  const [imgFile, setImgFile] = useState(null); // actual File
-  const [imgPreview, setImgPreview] = useState(""); // blob URL for preview
+  const [imgFile, setImgFile] = useState(null);
+  const [imgPreview, setImgPreview] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -102,12 +111,10 @@ export default function Product({ userId: userIdProp = "" }) {
   const [apiError, setApiError] = useState("");
   const [skipFetch, setSkipFetch] = useState(Boolean(navProduct));
 
-  // reference data (categories)
   const [categories, setCategories] = useState([]);
   const [catLoading, setCatLoading] = useState(false);
   const [catError, setCatError] = useState("");
 
-  // fetch categories from reference-data (PRODUCTS)
   useEffect(() => {
     let cancel = false;
     (async () => {
@@ -119,7 +126,6 @@ export default function Product({ userId: userIdProp = "" }) {
 
         if (cancel) return;
 
-        // handle both {data:[...]} and raw [...]
         const rows = Array.isArray(res?.data)
           ? res.data
           : Array.isArray(res)
@@ -145,7 +151,6 @@ export default function Product({ userId: userIdProp = "" }) {
     };
   }, []);
 
-  // fetch existing product if editing (or hydrate from nav state)
   useEffect(() => {
     let cancel = false;
 
@@ -167,19 +172,15 @@ export default function Product({ userId: userIdProp = "" }) {
       setForm(next);
       setOriginal(next);
       setImgPreview(next.image_url || "");
-      // very important: if we're editing an existing product with an already stored image_url,
-      // we do NOT set imgFile here. imgFile stays null until user selects a new file.
     };
 
     (async () => {
       if (!isEditRoute) {
-        // creating new product
         setForm((p) => ({ ...p, seller_id: effectiveuserId }));
         return;
       }
 
       if (navProduct) {
-        // came via navigate(..., { state: { product, mode } })
         setFromData(navProduct);
         setIsEditing(navMode === "edit");
         setSkipFetch(true);
@@ -209,46 +210,45 @@ export default function Product({ userId: userIdProp = "" }) {
     };
   }, [isEditRoute, id, navProduct, navMode, effectiveuserId, skipFetch]);
 
-  // handle text inputs
   const onChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  // handle image input
   const onImageFile = (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
-    console.log("Selected file:", file.name, file.type, file.size);
-
     setImgFile(file);
-    setImgPreview(URL.createObjectURL(file)); // show preview in UI
+    setImgPreview(URL.createObjectURL(file));
   };
 
-  // validation
   const validate = () => {
     const err = {};
+
     if (!effectiveuserId) err.seller_id = "Missing seller";
     if (!form.title.trim()) err.title = "Required";
     if (!form.category_id.trim()) err.category_id = "Required";
     if (!form.location_city.trim()) err.location_city = "Required";
     if (!form.location_state.trim()) err.location_state = "Required";
-    if (!form.location_zip.trim()) err.location_zip = "Required";
+
+    const zip = (form.location_zip || "").trim();
+    if (!/^\d{5}$/.test(zip)) err.location_zip = "ZIP must be a 5-digit number";
+
     if (!form.price_per_day || Number.isNaN(Number(form.price_per_day)))
       err.price_per_day = "Required";
-    if (!form.quantity || Number.isNaN(Number(form.quantity)))
-      err.quantity = "Required";
+
+    const qty = Number(form.quantity);
+    if (!form.quantity || Number.isNaN(qty) || qty < 1) err.quantity = "Must be at least 1";
+
     if (!form.deposit || Number.isNaN(Number(form.deposit)))
       err.deposit = "Required";
 
-    // rule: must have either new imgFile OR an existing image_url
     if (!imgFile && !form.image_url.trim()) err.image_url = "Required";
 
     setErrors(err);
     return Object.keys(err).length === 0;
   };
 
-  // payload builder for non-FormData case
   const buildPayload = () => ({
     seller_id: effectiveuserId,
     user_name: localStorage.getItem("userName"),
@@ -263,7 +263,6 @@ export default function Product({ userId: userIdProp = "" }) {
     location_zip: form.location_zip.trim(),
   });
 
-  // save handler
   const handleSave = async () => {
     if (!validate()) return;
     setApiError("");
@@ -272,7 +271,6 @@ export default function Product({ userId: userIdProp = "" }) {
     try {
       let response;
 
-      // if we have an uploaded file, send multipart/FormData
       if (imgFile) {
         const fd = new FormData();
         fd.append("seller_id", effectiveuserId);
@@ -285,33 +283,20 @@ export default function Product({ userId: userIdProp = "" }) {
         fd.append("location_city", form.location_city.trim());
         fd.append("location_state", form.location_state.trim());
         fd.append("location_zip", form.location_zip.trim());
-        fd.append("image", imgFile); // IMPORTANT: real File object
+        fd.append("image", imgFile);
 
-        console.log("FormData Preview before submit:");
-        for (const [k, v] of fd.entries()) {
-          console.log(k, v);
-        }
-
-        // createProduct will detect FormData and send as multipart
-         response = await createProduct(fd);
-        console.log("........... response in if", response)
+        response = await createProduct(fd);
       } else {
-        // no new file -> send JSON body with existing image_url
         const payload = {
           ...buildPayload(),
-          image_url: form.image_url.trim(), // keep existing URL if present
+          image_url: form.image_url.trim(),
         };
 
         response = await createProduct(payload);
-                console.log("........... response", response)
-
       }
-
-      console.log("Create product response:", response);
 
       navigate("/products");
     } catch (err) {
-      console.error("Error while saving:", err);
       setApiError("Failed to save product");
     } finally {
       setSaving(false);
@@ -320,14 +305,12 @@ export default function Product({ userId: userIdProp = "" }) {
 
   const handleCancel = () => {
     if (isEditRoute && original) {
-      // revert changes if editing
       setForm(original);
       setImgPreview(original.image_url || "");
       setImgFile(null);
       setErrors({});
       setIsEditing(false);
     } else {
-      // on create, just go back
       navigate("/products");
     }
   };
@@ -336,27 +319,15 @@ export default function Product({ userId: userIdProp = "" }) {
     <div className="product-wrap product-scroll">
       <div className="product-head">
         <h1 className="product-title">
-          {isEditRoute
-            ? isEditing
-              ? "Edit Product"
-              : "Product Details"
-            : "Add Product"}
+          {isEditRoute ? (isEditing ? "Edit Product" : "Product Details") : "Add Product"}
         </h1>
         <div className="product-actions">
           {!isEditing && isEditRoute && (
-            <button
-              className="btn"
-              onClick={() => setIsEditing(true)}
-              title="Edit"
-            >
+            <button className="btn" onClick={() => setIsEditing(true)} title="Edit">
               <FiEdit2 />
             </button>
           )}
-          <button
-            className="btn ghost"
-            onClick={handleCancel}
-            disabled={saving || loading}
-          >
+          <button className="btn ghost" onClick={handleCancel} disabled={saving || loading}>
             {isEditRoute && !isEditing ? "Close" : "Cancel"}
           </button>
           <button
@@ -377,9 +348,7 @@ export default function Product({ userId: userIdProp = "" }) {
           <div className="field">
             <label>Seller</label>
             <div className="read-value">{user_name || "—"}</div>
-            {errors.seller_id ? (
-              <span className="err">{errors.seller_id}</span>
-            ) : null}
+            {errors.seller_id ? <span className="err">{errors.seller_id}</span> : null}
           </div>
 
           <Field
@@ -418,6 +387,8 @@ export default function Product({ userId: userIdProp = "" }) {
             onChange={onChange}
             error={errors.price_per_day}
             isEditing={isEditing}
+            min={0}
+            step="1"
           />
 
           <Field
@@ -428,6 +399,8 @@ export default function Product({ userId: userIdProp = "" }) {
             onChange={onChange}
             error={errors.quantity}
             isEditing={isEditing}
+            min={1}
+            step="1"
           />
 
           <Field
@@ -438,6 +411,8 @@ export default function Product({ userId: userIdProp = "" }) {
             onChange={onChange}
             error={errors.deposit}
             isEditing={isEditing}
+            min={0}
+            step="1"
           />
 
           <Field
@@ -461,8 +436,11 @@ export default function Product({ userId: userIdProp = "" }) {
           <Field
             name="location_zip"
             label="ZIP"
+            type="text"
             value={form.location_zip}
-            onChange={onChange}
+            onChange={(field, value) =>
+              onChange(field, value.replace(/\D/g, "").slice(0, 5))
+            }
             error={errors.location_zip}
             isEditing={isEditing}
           />
@@ -477,17 +455,11 @@ export default function Product({ userId: userIdProp = "" }) {
               onChange={onImageFile}
               disabled={!isEditing}
             />
-            {errors.image_url ? (
-              <span className="err">{errors.image_url}</span>
-            ) : null}
+            {errors.image_url ? <span className="err">{errors.image_url}</span> : null}
           </div>
 
           <div className="image-preview">
-            {imgPreview ? (
-              <img src={imgPreview} alt="preview" />
-            ) : (
-              <div className="image-empty">No image</div>
-            )}
+            {imgPreview ? <img src={imgPreview} alt="preview" /> : <div className="image-empty">No image</div>}
           </div>
         </div>
       </div>

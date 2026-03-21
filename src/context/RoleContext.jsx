@@ -41,7 +41,7 @@ export function RoleProvider({ children }) {
   }, [userId]);
 
   useEffect(() => {
-    localStorage.setItem("userName", JSON.stringify(userName));
+    localStorage.setItem("userName", userName);
   }, [userName]);
 
   useEffect(() => {

@@ -37,7 +37,7 @@ export default function RenterDashboard() {
             </section>
 
             <section className="rd-grid">
-                <div className="rd-card">
+                {/* <div className="rd-card">
                     <div className="rd-card-head"><h3>Upcoming / Current</h3></div>
                     <div className="rd-list">
                         {upcoming.map(u => (
@@ -48,7 +48,7 @@ export default function RenterDashboard() {
                             </div>
                         ))}
                     </div>
-                </div>
+                </div> */}
 
                 <div className="rd-card">
                     <div className="rd-card-head"><h3>Recent Requests</h3></div>
